@@ -113,6 +113,19 @@ export default function ResultView({ result }) {
       <div className="stats-strip">
         <span>Complete: {stats.complete}</span>
         <span>Partial: {stats.partial}</span>
+        {stats.partial_left !== undefined && (
+          // Where the partials fell. Split on the region's midlines, so the two
+          // pairs each add up to Partial above -- read them as a distribution,
+          // not as which wall did the cutting.
+          <span>
+            Partial left/right: {stats.partial_left} / {stats.partial_right}
+          </span>
+        )}
+        {stats.partial_bottom !== undefined && (
+          <span>
+            Partial bottom/top: {stats.partial_bottom} / {stats.partial_top}
+          </span>
+        )}
         <span>Coverage: {(stats.coverage * 100).toFixed(1)}%</span>
         <span>Offset: ({stats.dx.toFixed(2)}, {stats.dy.toFixed(2)})</span>
         <span>Angle: {stats.angle.toFixed(0)}°</span>

@@ -155,6 +155,34 @@ def _polygon_coords(poly: Polygon) -> List[Point]:
     return [(float(x), float(y)) for x, y in poly.exterior.coords[:-1]]
 
 
+def _side_counts(partial_cells, bounds) -> dict:
+    """Which half of the region each partial cell sits in, on both axes.
+
+    The split is the region's own bounding-box midlines and the decision is the
+    cell's centroid, so every partial cell lands in exactly one bucket per axis:
+    `partial_left + partial_right == partial`, and the same for the other pair.
+    Those sums are what make the four numbers readable beside `partial` -- an
+    attribution by which wall does the cutting would drop the cells around an
+    interior obstacle and count a corner cell twice, and could not be read that
+    way.
+
+    A centroid exactly on a midline falls to the right or the top. It has to
+    fall somewhere for the sums to hold, and choosing a side beats a third
+    bucket that is empty on every instance that is not built to hit it.
+    """
+    minx, miny, maxx, maxy = bounds
+    mid_x = (minx + maxx) / 2.0
+    mid_y = (miny + maxy) / 2.0
+
+    counts = {"partial_left": 0, "partial_right": 0,
+              "partial_bottom": 0, "partial_top": 0}
+    for cell in partial_cells:
+        centre = cell.centroid
+        counts["partial_left" if centre.x < mid_x else "partial_right"] += 1
+        counts["partial_bottom" if centre.y < mid_y else "partial_top"] += 1
+    return counts
+
+
 def _placement_to_result(packer: GridPacker, best, certificate=None,
                          rotation_certificate=None) -> dict:
     """Serialise a placement for the API.
@@ -172,6 +200,11 @@ def _placement_to_result(packer: GridPacker, best, certificate=None,
         "dy": best.dy,
         "angle": best.angle,
     }
+
+    # Where the partials fell, not just how many. Measured against the region's
+    # midlines rather than the grid's, because the reader is looking at the
+    # room: on a tilted placement "left" has to mean left on screen.
+    stats.update(_side_counts(best.partial_cells, packer.shape.bounds))
 
     vote = best.rotation_vote
     if vote is not None:

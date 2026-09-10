@@ -141,3 +141,55 @@ def test_rotating_never_costs_completed_cells():
         turned = stats_for(points, rotate=True)["stats"]
 
         assert turned["complete"] >= fixed["complete"]
+
+
+# --------------------------------------------------------------------- #
+# where the partial cells are: left/right and bottom/top of the region
+# --------------------------------------------------------------------- #
+def test_partial_cells_are_counted_by_side():
+    """A single blocked cell in the bottom-left is reported there and nowhere
+    else. The room tiles exactly, so the grid stays aligned and the only
+    partial cell is the one the obstacle sits in."""
+    result = stats_for(ROOM, obstacles=[[(1, 1), (2, 1), (2, 2), (1, 2)]])
+    stats = result["stats"]
+
+    assert stats["partial"] == 1
+    assert (stats["partial_left"], stats["partial_right"]) == (1, 0)
+    assert (stats["partial_bottom"], stats["partial_top"]) == (1, 0)
+
+
+def test_the_side_counts_discriminate_between_corners():
+    """One obstacle low and left, one high and right: each side gets one."""
+    result = stats_for(ROOM, obstacles=[[(1, 1), (2, 1), (2, 2), (1, 2)],
+                                        [(10, 7), (11, 7), (11, 8), (10, 8)]])
+    stats = result["stats"]
+
+    assert stats["partial"] == 2
+    assert (stats["partial_left"], stats["partial_right"]) == (1, 1)
+    assert (stats["partial_bottom"], stats["partial_top"]) == (1, 1)
+
+
+def test_the_side_counts_account_for_every_partial_cell():
+    """Each partial cell lands in exactly one bucket per axis, so both pairs
+    sum to the total however awkward the instance."""
+    result = stats_for(ROOM, cell=2.5,
+                       obstacles=[[(4, 3), (8, 3), (8, 6), (4, 6)]])
+    stats = result["stats"]
+
+    assert stats["partial"] > 0
+    assert stats["partial_left"] + stats["partial_right"] == stats["partial"]
+    assert stats["partial_bottom"] + stats["partial_top"] == stats["partial"]
+
+
+def test_a_cell_centred_on_the_midline_falls_to_the_far_side():
+    """The tie rule, pinned: strictly below the midline is left or bottom, and
+    everything else -- exactly on it included -- is right or top."""
+    from shapely.geometry import box
+
+    from packer_service import _side_counts
+
+    on_both_midlines = box(4, 3, 8, 6)       # centroid (6, 4.5), the centre
+    counts = _side_counts([on_both_midlines], (0.0, 0.0, 12.0, 9.0))
+
+    assert counts == {"partial_left": 0, "partial_right": 1,
+                      "partial_bottom": 0, "partial_top": 1}

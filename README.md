@@ -158,6 +158,9 @@ Both return the same shape:
     "complete": 42, "partial": 7, "coverage": 0.91,
     "dx": 3.5, "dy": 1.2, "angle": 15,
 
+    "partial_left": 3, "partial_right": 4,
+    "partial_bottom": 5, "partial_top": 2,
+
     "irreducible": 4, "partial_floor": 6, "optimality_gap": 1,
     "certified": true, "recoverable_area": 0.0,
 
@@ -173,6 +176,8 @@ The first block is the placement itself. The rest are diagnostics, and every one
 
 | field | meaning |
 | --- | --- |
+| `partial_left`, `partial_right` | partial cells either side of the region's vertical midline, by cell centroid |
+| `partial_bottom`, `partial_top` | the same split across the horizontal midline |
 | `irreducible` | partial cells no placement can rescue (features smaller than a cell) |
 | `partial_floor` | fewest partial cells any placement of this grid on this region could have |
 | `optimality_gap` | achieved partials minus that floor; `0` certifies the result optimal |
@@ -188,6 +193,8 @@ The first block is the placement itself. The rest are diagnostics, and every one
 | `rotation_nodes` | angular windows examined, the cost measure for the proof |
 | `angle_partial_floor` | fewest partial cells any offset could leave **at this angle**; computed, not argued, so it never declines |
 | `angle_partial_gap` | partials above that floor; `0` means no offset at this angle does better |
+
+The four side counts are a distribution rather than an attribution: the split is the region's own bounding box, measured on screen rather than along a tilted grid, and each partial cell falls in one bucket per axis. So `partial_left + partial_right` and `partial_bottom + partial_top` both equal `partial`, and a cell clipped by an interior obstacle is counted like any other.
 
 `resultant`, `rotated` and `evaluations` appear only when rotation was requested. The `rotation_*` block appears only when `certify` was too.
 
