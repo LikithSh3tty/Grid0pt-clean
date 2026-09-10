@@ -32,7 +32,7 @@ import heapq
 import math
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Iterator, List, Optional, Sequence, Tuple
+from typing import Callable, Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
 import shapely
@@ -339,6 +339,18 @@ CERTIFIED_HALF_WINDOW = 0.5
 #: subtrees die at once. 600 leaves room for the shapes in the corpus and stops
 #: a pathological instance from running unboundedly.
 MAX_CERTIFY_NODES = 600
+
+
+class SearchCancelled(Exception):
+    """Raised by a branch-and-bound search whose caller asked it to stop.
+
+    An exception rather than a partial return, because there is no honest
+    partial answer to give: the incumbent at the moment of cancelling is a
+    placement with no proof attached, and a certificate saying `exhausted:
+    False` would claim a bound the search never established over the windows it
+    never opened. A caller who wants the un-proven placement can have it far
+    more cheaply from `optimize_guided`.
+    """
 
 #: Which local refine to run: "none", "grid" or "golden".
 #:
@@ -2446,6 +2458,7 @@ class GridPacker:
         self,
         *,
         max_nodes: int = MAX_CERTIFY_NODES,
+        cancel: Optional[Callable[[], bool]] = None,
     ) -> Tuple[Placement, "PartialCertificate"]:
         """The fewest partial cells any placement can have, over ALL angles.
 
@@ -2501,6 +2514,9 @@ class GridPacker:
         #: the queue looks like afterwards.
         open_leaf = best.partial
         while queue:
+            if cancel is not None and cancel():
+                raise SearchCancelled(
+                    f"cancelled after {nodes} of at most {max_nodes} windows")
             window_floor, centre, half_window = heapq.heappop(queue)
             if window_floor >= best.partial:
                 # Lowest-floor-first: nothing left can go under the incumbent.
@@ -2707,6 +2723,7 @@ class GridPacker:
         *,
         partial_penalty: float = 0.0,
         max_nodes: int = MAX_CERTIFY_NODES,
+        cancel: Optional[Callable[[], bool]] = None,
         seed: Optional[Placement] = None,
         centre: Optional[float] = None,
         half_window: Optional[float] = None,
@@ -2789,6 +2806,13 @@ class GridPacker:
         exhausted = False
         bound = -(queue[0][0])
         while queue:
+            # Between windows is the only place either search can be stopped:
+            # a window is one indivisible pair of erosion solves. So the wait
+            # after asking is one window, which is milliseconds on a coarse
+            # grid and seconds on a fine one, and never the whole search.
+            if cancel is not None and cancel():
+                raise SearchCancelled(
+                    f"cancelled after {nodes} of at most {max_nodes} windows")
             neg_bound, centre, half_window = heapq.heappop(queue)
             window_bound = -neg_bound
             if window_bound <= best.complete:

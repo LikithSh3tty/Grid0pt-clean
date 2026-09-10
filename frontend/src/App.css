@@ -92,6 +92,15 @@ button:disabled {
   cursor: default;
 }
 
+/* Sits next to a disabled Run, so it must not read as the same control greyed
+   out. Outlined rather than filled: it is the way out of a run, not the action
+   the page is offering. */
+.stop {
+  background: transparent;
+  border: 1px solid #d97070;
+  color: #d97070;
+}
+
 .error-banner {
   display: flex;
   align-items: center;

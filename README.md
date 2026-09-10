@@ -130,11 +130,16 @@ The frontend tests cover what the components decide (which request goes out, whi
   "cell_width": 10,
   "cell_height": 10,
   "rotate": false,
-  "certify": false
+  "certify": false,
+  "job": "any-name-you-pick"
 }
 ```
 
-`certify` proves the angle instead of voting for it, and only does anything alongside `rotate`. It costs tens of seconds against well under one, so leave it off unless you want the theorem.
+`certify` proves the angle instead of voting for it, and only does anything alongside `rotate`. Leave it off unless you want the theorem: it costs tens of seconds against well under one, and the bill scales with the cell rather than the outline. On one 246 x 319 room, proving takes 6 seconds at 40 x 40 cells, 59 seconds at 20 x 20, and runs to the node budget at 10 x 10, which is over an hour. The reason is per node rather than a blow-up in the number of them: a node is two erosion solves over every cell, and pruning cannot start until a window is worth less than about `cell area / (perimeter x radius)` radians, which a fine cell pushes below what 600 windows can reach.
+
+`job` is optional, and names the run so it can be stopped.
+
+**`POST /api/cancel/{job}`** asks a running job to stop, and answers `{"cancelled": true}` when there was one. The search checks between angle windows, so it drops what it is doing within one window rather than at once, and the request it stops ends in **409** with detail `cancelled`. A cancelled run is never cached: an incumbent from a search that was interrupted has no proof attached, and would otherwise be handed to the next caller as the remembered answer. Cancelling a job that already finished is not an error, it just answers `false`.
 
 **`POST /api/export/polygon`** takes the same body plus `"format": "csv"` or `"dxf"`, and returns the layout as a file rather than as JSON.
 
@@ -142,7 +147,7 @@ CSV is a row per cell (kind, centre, four corners) for a spreadsheet or a placem
 
 Repeated requests are served from a small cache keyed on the outline, cell size and flags, so exporting something already on screen costs the serialisation only.
 
-**`POST /api/pack/image`** takes a multipart form with an image `file`, plus `cell_width`, `cell_height`, `rotate` and `certify` fields. The outer boundary becomes the shape; enclosed interior regions become obstacles.
+**`POST /api/pack/image`** takes a multipart form with an image `file`, plus `cell_width`, `cell_height`, `rotate`, `certify` and optional `job` fields. The outer boundary becomes the shape; enclosed interior regions become obstacles.
 
 An optional `obstacles` field carries areas marked by hand, as a JSON list of rings, added to whatever tracing found. They are given in the same coordinate space the response's `shape` comes back in (image pixels, y up), because the tracer flips the y axis, and a ring passed in image-row order would land mirrored: wrong, and plausibly enough to be believed.
 

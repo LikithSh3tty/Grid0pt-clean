@@ -11,7 +11,7 @@ from __future__ import annotations
 import copy
 import hashlib
 from collections import OrderedDict, namedtuple
-from typing import List, Sequence, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -107,7 +107,8 @@ def _cache_info() -> _CacheInfo:
     return _CacheInfo(_cache_hits, _cache_misses, CACHE_SIZE, len(_cache))
 
 
-def _solve(packer: GridPacker, rotate: bool, certify: bool = False):
+def _solve(packer: GridPacker, rotate: bool, certify: bool = False,
+           cancel: Optional[Callable[[], bool]] = None):
     """Place the grid, and read back what the placement certifies.
 
     Translation is solved either way rather than sampled, and on BOTH axes: the
@@ -136,7 +137,7 @@ def _solve(packer: GridPacker, rotate: bool, certify: bool = False):
         # The guided pipeline runs inside this, as the incumbent the proof is
         # built around -- so certifying cannot return a worse placement than
         # not certifying, only the same one with a proof attached.
-        best, rotation_certificate = packer.certify_rotation()
+        best, rotation_certificate = packer.certify_rotation(cancel=cancel)
     elif rotate:
         best, _ = packer.optimize_guided()
     else:
@@ -268,8 +269,17 @@ def run_packing(
     cell_height: float,
     rotate: bool,
     certify: bool = False,
+    cancel: Optional[Callable[[], bool]] = None,
 ) -> dict:
-    """Pack a manually specified polygon. Raises ValueError on bad input."""
+    """Pack a manually specified polygon. Raises ValueError on bad input.
+
+    `cancel` is asked, between angle windows, whether to stop; when it says so
+    the call raises `SearchCancelled`. It is deliberately NOT part of the cache
+    key -- it says nothing about the answer, only about whether this caller is
+    still waiting for it -- and a cancelled call raises before `_cached_result`
+    stores anything, so a half-searched placement never becomes the remembered
+    answer for that shape.
+    """
     if cell_width <= 0 or cell_height <= 0:
         raise ValueError("cell dimensions must be positive")
 
@@ -283,7 +293,7 @@ def run_packing(
     def compute():
         packer = GridPacker(shape, obstacles, cell_width=cell_width,
                             cell_height=cell_height)
-        best, certificate, rotation = _solve(packer, rotate, certify)
+        best, certificate, rotation = _solve(packer, rotate, certify, cancel)
         return _placement_to_result(packer, best, certificate, rotation)
 
     result = _cached_result(key, compute)
@@ -336,6 +346,7 @@ def run_packing_from_image(
     rotate: bool,
     certify: bool = False,
     obstacle_points: Sequence[Sequence[Point]] = (),
+    cancel: Optional[Callable[[], bool]] = None,
 ) -> dict:
     """Pack the boundary detected in raw image bytes. Raises ValueError on bad input.
 
@@ -367,5 +378,5 @@ def run_packing_from_image(
         packer = GridPacker(packer.shape, list(packer.obstacles) + drawn,
                             cell_width=cell_width, cell_height=cell_height)
 
-    best, certificate, rotation = _solve(packer, rotate, certify)
+    best, certificate, rotation = _solve(packer, rotate, certify, cancel)
     return _placement_to_result(packer, best, certificate, rotation)
